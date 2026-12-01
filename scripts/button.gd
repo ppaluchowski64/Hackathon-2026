@@ -6,4 +6,3 @@ func _on_body_entered(body: Node2D) -> void:
 
 	Global.game_started = false
 	NetworkHandler.rpc_id(1, "request_restart_match")
-	

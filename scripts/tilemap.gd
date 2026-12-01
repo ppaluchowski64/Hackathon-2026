@@ -4,13 +4,15 @@ extends TileMapLayer
 @export var tilemap_draw: TilemapDraw
 @export var foreground_draw: ForegroundDraw
 
+@export var draw_seed: int
+
 func _draw() -> void:
 	var tile_size = tile_set.tile_size
 	tilemap_draw.alt_tile_rects.clear()
 	foreground_draw.rects.clear()
 	
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 2137
+	rng.seed = draw_seed
 	
 	for cell in get_used_cells():
 		var rect = Rect2(map_to_local(cell) - Vector2(tile_size) / 2, tile_size)

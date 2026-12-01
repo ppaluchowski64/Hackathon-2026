@@ -85,9 +85,8 @@ func exhaust() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
+		reach_draw.visible = false
 		return
-
-	print(danger_timer.time_left)
 
 	if freeze or not Global.game_started:
 		if danger_timer and not danger_timer.is_stopped():
@@ -104,10 +103,18 @@ func _physics_process(delta: float) -> void:
 
 	if camera and danger_timer:
 		if global_position.distance_squared_to(camera.offset) > 250 ** 2 and global_position.y > camera.offset.y - 250:
-			if danger_timer.is_stopped():
-				danger_timer.start()
-		else:
-			danger_timer.stop()
+			var camera_center := camera.get_screen_center_position()
+			var half_view_width := get_viewport_rect().size.x / (2.0 * camera.zoom.x)
+
+			var outside_x := absf(global_position.x - camera_center.x) > half_view_width
+			var behind_camera := global_position.y > camera_center.y + 250.0
+
+			if outside_x or behind_camera:
+				if danger_timer.is_stopped():
+					danger_timer.start()
+
+			else:
+				danger_timer.stop()
 
 	if is_grappling:
 		grapple.global_position = grapple_pos
@@ -187,6 +194,7 @@ func _physics_process(delta: float) -> void:
 func _on_danger_timer_timeout() -> void:
 	if danger_timer and not danger_timer.is_stopped():
 		danger_timer.stop()
+
 	is_grappling = false
 	visible = false
 	set_deferred("freeze", true)

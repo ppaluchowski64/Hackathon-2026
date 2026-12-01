@@ -5,6 +5,7 @@ signal join_lobby_result(success: bool, message: String)
 signal lobby_updated(peers: Array, names: Dictionary)
 signal level_seed_ready(world_seed: int)
 signal game_started
+signal collectable_despawned(item_id: int, item_type: int, player_id: int)
 
 var multiplayer_peer = ENetMultiplayerPeer.new()
 
@@ -73,7 +74,7 @@ func request_create_lobby(lobby_name: String, nickname: String) -> void:
 
 	var clean_nick := nickname.strip_edges().left(20)
 	if clean_nick.is_empty():
-		clean_nick = "Player_%d" % sender_id
+		clean_nick = "Player_%d" % int(str(sender_id).left(2))
 
 	var room_id: String = "room_" + str(Time.get_ticks_usec())
 
@@ -152,7 +153,7 @@ func request_join_lobby(room_id: String, nickname: String) -> void:
 		rpc_id(sender_id, "join_lobby_response", false, "lobby is full.", "", [], {})
 		return
 
-	var clean_nick := nickname.strip_edges().left(20)
+	var clean_nick: String = nickname.strip_edges().left(20)
 	if clean_nick.is_empty():
 		clean_nick = "Player_%d" % int(str(sender_id).left(2))
 
@@ -207,6 +208,30 @@ func report_player_died() -> void:
 
 	if not room["peers"].is_empty() and room["dead_peers"].size() >= room["peers"].size():
 		restart_room_match(room)
+
+@rpc("any_peer", "reliable")
+func player_grabbed_item(item_id: int, item_type: int, player_id: int) -> void:
+	if not multiplayer.is_server():
+		return
+
+	var sender_id: int = multiplayer.get_remote_sender_id()
+
+	var room_id: String = peer_to_room[sender_id]
+
+	if not rooms.has(room_id):
+		return
+
+	var room = rooms[room_id]
+
+	if not room.has("peers"):
+		return
+
+	for peer_id in room["peers"]:
+		rpc_id(peer_id, "receive_item_despawned", item_id, item_type, player_id)
+
+@rpc("authority", "reliable")
+func receive_item_despawned(item_id: int, item_type: int, player_id: int) -> void:
+	collectable_despawned.emit(item_id, item_type, player_id)
 
 @rpc("any_peer", "reliable")
 func request_restart_match() -> void:

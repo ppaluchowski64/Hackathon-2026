@@ -10,7 +10,9 @@ static func instantiate() -> Collectable:
 var anim: float = 0
 
 enum Type {NULL = -1, ROPE, BOMB, SLAP, GOUDA}
-var type: Type = randi_range(0, 3) as Type
+var type: Type
+
+var item_id: int = -1
 
 func _ready() -> void:
 	sprite.frame = type
@@ -26,7 +28,13 @@ func _physics_process(delta: float) -> void:
 func _on_body_entered(body: Node2D) -> void:
 	if not body is Player:
 		return
-	
+
 	var player: Player = body
+
+	if not player.is_multiplayer_authority():
+		return
+
+	NetworkHandler.rpc_id(1, "player_grabbed_item", item_id, int(type), int(player.name))
+
 	player.collectable = type
 	queue_free()

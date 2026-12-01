@@ -23,6 +23,7 @@ func _ready() -> void:
 	NetworkHandler.lobby_updated.connect(_on_lobby_updated)
 	NetworkHandler.game_started.connect(_on_game_started)
 	NetworkHandler.level_seed_ready.connect(_on_level_seed_ready)
+	NetworkHandler.collectable_despawned.connect(_on_collectable_despawned)
 
 	_on_lobby_updated(NetworkHandler.peer_ids, NetworkHandler.player_names)
 
@@ -48,6 +49,11 @@ func get_spawn_points() -> Array[Node]:
 	if group_node == null:
 		return []
 	return group_node.get_children()
+
+func clear_spawned_collectables() -> void:
+	for collectable in collectables.get_children():
+		if not collectable.is_queued_for_deletion():
+			collectable.queue_free()
 
 func _sync_host_start_button() -> void:
 	var should_have_button: bool = NetworkHandler.is_lobby_host() and not Global.game_started
@@ -102,10 +108,22 @@ func _on_lobby_updated(peer_ids: Array, player_names: Dictionary) -> void:
 		if "player_nickname" in player_instance:
 			player_instance.player_nickname = player_name
 
+func _on_collectable_despawned(item_id: int, item_type: int, player_id: int) -> void:
+	var item = collectables.get_node_or_null(str(item_id))
+	if item:
+		item.queue_free()
+
+	var player: Player = spawned_players.get(player_id)
+	if player:
+		player.collectable = item_type as Collectable.Type
+		player.collectable_sprite.frame = item_type
+		player.collectable_sprite.visible = true
+
 func _on_level_seed_ready(world_seed: int) -> void:
 	Global.game_started = false
+	music_player.stop()
 	dead_players.clear()
-	# clear_spawned_collectables()
+	clear_spawned_collectables()
 	generate_level(world_seed)
 	
 	if camera:
@@ -118,7 +136,7 @@ func _on_level_seed_ready(world_seed: int) -> void:
 		lobby.visible = true
 
 	_sync_host_start_button()
-	
+
 	for player_instance in spawned_players.values():
 		if is_instance_valid(player_instance):
 			player_instance.visible = true
@@ -127,6 +145,10 @@ func _on_level_seed_ready(world_seed: int) -> void:
 				player_instance.linear_velocity = Vector2.ZERO
 				player_instance.angular_velocity = 0.0
 				player_instance.position = Vector2.ZERO
+				player_instance.rotation = 0.0
+				player_instance.grapple_pos = Vector2.ZERO
+				player_instance.collectable_sprite.position = Vector2.ZERO
+				player_instance.collectable_vel = Vector2.ZERO
 
 func _on_start_button_pressed() -> void:
 	start_button.disabled = true
@@ -145,6 +167,7 @@ func _on_player_died(peer_id: int) -> void:
 		NetworkHandler.rpc_id(1, "report_player_died")
 
 func generate_level(world_seed: int) -> void:
+	print(world_seed)
 	var rng = RandomNumberGenerator.new()
 	rng.seed = world_seed
 
@@ -159,8 +182,11 @@ func generate_level(world_seed: int) -> void:
 
 			tilemap.set_pattern(origin_pos, pattern)
 
+	tilemap.set("draw_seed", world_seed)
+	tilemap.queue_redraw()
+
 	if collectables and collectables.has_method("spawn"):
-		collectables.spawn(tilemap)
+		collectables.spawn(tilemap, world_seed)
 
 func _on_game_started() -> void:
 	Global.game_started = true
