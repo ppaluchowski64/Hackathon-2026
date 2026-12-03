@@ -133,6 +133,8 @@ func _physics_process(delta: float) -> void:
 			
 			audio_grapple.pitch_scale = randf_range(0.8, 1.2)
 			audio_grapple.play()
+
+			NetworkHandler.rpc_id(1, "request_grapple_update", grapple_pos, is_grappling)
 	else:
 		if grapple.get_overlapping_bodies() and Input.is_action_just_pressed("grapple") and not is_stunned and not is_exhausted and get_local_mouse_position().length_squared() <= reach ** 2:
 			is_grappling = true
@@ -141,8 +143,11 @@ func _physics_process(delta: float) -> void:
 			audio_grapple.pitch_scale = randf_range(0.8, 1.2)
 			audio_grapple.play()
 
+			NetworkHandler.rpc_id(1, "request_grapple_update", grapple_pos, is_grappling)
+
 	if Input.is_action_just_released("grapple"):
 		is_grappling = false
+		NetworkHandler.rpc_id(1, "request_grapple_update", grapple_pos, is_grappling)
 
 	if Input.is_action_just_pressed("use_collectable") or is_mobile and Input.is_action_just_pressed("grapple") and mobile_use_collectable:
 		if collectable == Collectable.Type.ROPE:
@@ -190,6 +195,19 @@ func _physics_process(delta: float) -> void:
 	else:
 		collectable_sprite.frame = collectable
 		collectable_sprite.visible = true
+		NetworkHandler.rpc_id(1, "request_collectable_update", collectable_sprite.global_position, collectable_vel)
+
+func reset() -> void:
+	set_deferred("freeze", true)
+	linear_velocity = Vector2.ZERO
+	angular_velocity = 0.0
+	position = Vector2.ZERO
+	rotation = 0.0
+	grapple_pos = Vector2.ZERO
+	collectable_sprite.position = Vector2.ZERO
+	collectable_vel = Vector2.ZERO
+	stamina = 100
+	exhaustion = 0
 
 func _on_danger_timer_timeout() -> void:
 	if danger_timer and not danger_timer.is_stopped():

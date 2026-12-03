@@ -24,6 +24,8 @@ func _ready() -> void:
 	NetworkHandler.game_started.connect(_on_game_started)
 	NetworkHandler.level_seed_ready.connect(_on_level_seed_ready)
 	NetworkHandler.collectable_despawned.connect(_on_collectable_despawned)
+	NetworkHandler.grapple_update.connect(_on_grapple_updated)
+	NetworkHandler.collectable_update.connect(_on_collectable_update)
 
 	_on_lobby_updated(NetworkHandler.peer_ids, NetworkHandler.player_names)
 
@@ -37,6 +39,12 @@ func _exit_tree() -> void:
 		NetworkHandler.game_started.disconnect(_on_game_started)
 	if NetworkHandler.level_seed_ready.is_connected(_on_level_seed_ready):
 		NetworkHandler.level_seed_ready.disconnect(_on_level_seed_ready)
+	if NetworkHandler.collectable_despawned.is_connected(_on_collectable_despawned):
+		NetworkHandler.collectable_despawned.disconnect(_on_collectable_despawned)
+	if NetworkHandler.grapple_update.is_connected(_on_grapple_updated):
+		NetworkHandler.grapple_update.disconnect(_on_grapple_updated)
+	if NetworkHandler.collectable_update.is_connected(_on_collectable_update):
+		NetworkHandler.collectable_update.disconnect(_on_collectable_update)
 
 func _physics_process(delta: float) -> void:
 	if not Global.game_started:
@@ -92,7 +100,7 @@ func _on_lobby_updated(peer_ids: Array, player_names: Dictionary) -> void:
 			
 			player_instance.player_died.connect(_on_player_died)
 
-			var sync := player_instance.get_node_or_null("MultiplayerSynchronizer") as MultiplayerSynchronizer
+			var sync = player_instance.get_node_or_null("MultiplayerSynchronizer") as MultiplayerSynchronizer
 			if sync:
 				sync.public_visibility = false
 				sync.set_process(false)
@@ -119,6 +127,18 @@ func _on_collectable_despawned(item_id: int, item_type: int, player_id: int) -> 
 		player.collectable_sprite.frame = item_type
 		player.collectable_sprite.visible = true
 
+func _on_grapple_updated(player_id: int, grapple_pos: Vector2, is_grappling: bool) -> void:
+	var player: Player = spawned_players.get(player_id)
+	if player:
+		player.is_grappling = is_grappling
+		player.grapple_pos = grapple_pos
+
+func _on_collectable_update(player_id: int, collectable_pos: Vector2, collectable_vel: Vector2) -> void:
+	var player: Player = spawned_players.get(player_id)
+	if player:
+		player.collectable_sprite.global_position = collectable_pos
+		player.collectable_vel = collectable_vel
+
 func _on_level_seed_ready(world_seed: int) -> void:
 	Global.game_started = false
 	music_player.stop()
@@ -141,14 +161,7 @@ func _on_level_seed_ready(world_seed: int) -> void:
 		if is_instance_valid(player_instance):
 			player_instance.visible = true
 			if player_instance is RigidBody2D:
-				player_instance.set_deferred("freeze", true)
-				player_instance.linear_velocity = Vector2.ZERO
-				player_instance.angular_velocity = 0.0
-				player_instance.position = Vector2.ZERO
-				player_instance.rotation = 0.0
-				player_instance.grapple_pos = Vector2.ZERO
-				player_instance.collectable_sprite.position = Vector2.ZERO
-				player_instance.collectable_vel = Vector2.ZERO
+				player_instance.reset()
 
 func _on_start_button_pressed() -> void:
 	start_button.disabled = true

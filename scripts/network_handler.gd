@@ -6,6 +6,8 @@ signal lobby_updated(peers: Array, names: Dictionary)
 signal level_seed_ready(world_seed: int)
 signal game_started
 signal collectable_despawned(item_id: int, item_type: int, player_id: int)
+signal grapple_update(player_id: int, grapple_pos: Vector2, is_grappling: bool)
+signal collectable_update(player_id: int, collectable_pos: Vector2, collectable_vel: Vector2)
 
 var multiplayer_peer = ENetMultiplayerPeer.new()
 
@@ -263,6 +265,54 @@ func restart_room_match(room: Dictionary) -> void:
 func receive_level_seed(world_seed: int) -> void:
 	local_world_seed = world_seed
 	level_seed_ready.emit(world_seed)
+
+@rpc("any_peer", "reliable")
+func request_grapple_update(grapple_pos: Vector2, is_grappling: bool) -> void:
+	if not multiplayer.is_server():
+		return
+
+	var sender_id: int = multiplayer.get_remote_sender_id()
+
+	var room_id: String = peer_to_room[sender_id]
+
+	if not rooms.has(room_id):
+		return
+
+	var room: Dictionary = rooms[room_id]
+	
+	if not room.has("peers"):
+		return 
+
+	for peer_id in room["peers"]:
+		rpc_id(peer_id, "sync_player_grapple", sender_id, grapple_pos, is_grappling)
+
+@rpc("authority", "reliable")
+func sync_player_grapple(peer_id: int, grapple_pos: Vector2, is_grappling: bool) -> void:
+	grapple_update.emit(peer_id, grapple_pos, is_grappling)
+
+@rpc("any_peer", "reliable")
+func request_collectable_update(collectable_pos: Vector2, collectable_vel: Vector2) -> void:
+	if not multiplayer.is_server():
+		return
+
+	var sender_id: int = multiplayer.get_remote_sender_id()
+
+	var room_id: String = peer_to_room[sender_id]
+
+	if not rooms.has(room_id):
+		return
+
+	var room: Dictionary = rooms[room_id]
+	
+	if not room.has("peers"):
+		return 
+
+	for peer_id in room["peers"]:
+		rpc_id(peer_id, "sync_player_collectable", sender_id, collectable_pos, collectable_vel)
+
+@rpc("authority", "reliable")
+func sync_player_collectable(peer_id: int, collectable_pos: Vector2, collectable_vel: Vector2) -> void:
+	collectable_update.emit(peer_id, collectable_pos, collectable_vel)
 
 @rpc("any_peer", "reliable")
 func request_start_game() -> void:
