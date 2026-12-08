@@ -16,11 +16,18 @@ var exhaustion: float = 0
 		if has_node("LabelRoot/PlayerName"):
 			$LabelRoot/PlayerName.text = value
 
-var last_sent_position: Vector2
+const PLAYER_SYNC_INTERVAL: float = 0.05
+
 const POSITION_CHANGE_THRESHOLD_SQUARED: float = 1.0
-const POSITION_SYNC_INTERVAL: float = 0.05
-var position_sync_elapsed: float = 0.0
+const ROTATION_CHANGE_TRESHOLD: float = PI / 180.0
+
+var last_sent_position: Vector2
+var last_sent_rotation: float
+
+var player_sync_elapsed: float = 0.0
+
 var remote_target_position: Vector2
+var remote_target_rotation: float
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var gouda_sprite: Sprite2D = $GoudaSprite
@@ -95,10 +102,8 @@ func exhaust() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
 		reach_draw.visible = false
-		global_position = global_position.lerp(
-		remote_target_position,
-		1.0 - exp(-12.0 * delta)
-	)
+		global_position = global_position.lerp(remote_target_position, 1.0 - exp(-12.0 * delta))
+		global_rotation = lerp_angle(global_rotation, remote_target_rotation, 1.0 - exp(-12.0 * delta))
 		return
 
 	if freeze or not Global.game_started:
@@ -106,13 +111,19 @@ func _physics_process(delta: float) -> void:
 			danger_timer.stop()
 		return
 
-	position_sync_elapsed += delta
-	if position_sync_elapsed >= POSITION_SYNC_INTERVAL:
-		position_sync_elapsed = 0.0
+	player_sync_elapsed += delta
+	if player_sync_elapsed >= PLAYER_SYNC_INTERVAL:
+		player_sync_elapsed = 0.0
+
 		var current_position = global_position
 		if current_position.distance_squared_to(last_sent_position) >= POSITION_CHANGE_THRESHOLD_SQUARED:
-			NetworkHandler.rpc_id(1, "request_player_pos_update", current_position)
+			NetworkHandler.rpc_id(1, "request_player_position_update", current_position)
 			last_sent_position = current_position
+
+		var current_rotation = global_rotation
+		if abs(angle_difference(current_rotation, last_sent_rotation)) >= ROTATION_CHANGE_TRESHOLD:
+			NetworkHandler.rpc_id(1, "request_player_rotation_update", current_rotation)
+			last_sent_rotation = current_rotation
 
 	grapple.global_rotation = 0
 

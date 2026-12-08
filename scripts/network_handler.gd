@@ -6,7 +6,8 @@ signal lobby_updated(peers: Array, names: Dictionary)
 signal level_seed_ready(world_seed: int)
 signal game_started
 signal collectable_despawned(item_id: int, item_type: int, player_id: int)
-signal player_pos_update(player_pos: Vector2, player_id: int)
+signal player_position_update(player_rotation: Vector2, player_id: int)
+signal player_rotation_update(player_rotation: float, player_id: int)
 signal grapple_update(player_id: int, grapple_pos: Vector2, is_grappling: bool)
 signal collectable_update(player_id: int, collectable_pos: Vector2, collectable_vel: Vector2)
 
@@ -187,7 +188,7 @@ func join_lobby_response(success: bool, msg: String, room_id: String, peers: Arr
 	join_lobby_result.emit(success, msg)
 
 @rpc("any_peer", "unreliable_ordered")
-func request_player_pos_update(player_pos: Vector2) -> void:
+func request_player_position_update(player_pos: Vector2) -> void:
 	if not multiplayer.is_server():
 		return
 
@@ -208,11 +209,39 @@ func request_player_pos_update(player_pos: Vector2) -> void:
 
 	for peer_id in room["peers"]:
 		if peer_id != sender_id:
-			rpc_id(peer_id, "sync_player_pos", player_pos, sender_id)
+			rpc_id(peer_id, "sync_player_position", player_pos, sender_id)
 
 @rpc("authority", "unreliable_ordered")
-func sync_player_pos(player_pos: Vector2, player_id: int) -> void:
-	player_pos_update.emit(player_pos, player_id)
+func sync_player_position(player_pos: Vector2, player_id: int) -> void:
+	player_position_update.emit(player_pos, player_id)
+
+@rpc("any_peer", "unreliable_ordered")
+func request_player_rotation_update(player_rotation: float) -> void:
+	if not multiplayer.is_server():
+		return
+
+	var sender_id: int = multiplayer.get_remote_sender_id()
+
+	if not peer_to_room.has(sender_id):
+		return
+
+	var room_id: String = peer_to_room[sender_id]
+
+	if not rooms.has(room_id):
+		return
+
+	var room = rooms[room_id]
+
+	if not room.has("peers"):
+		return
+
+	for peer_id in room["peers"]:
+		if peer_id != sender_id:
+			rpc_id(peer_id, "sync_player_rotation", player_rotation, sender_id)
+
+@rpc("authority", "unreliable_ordered")
+func sync_player_rotation(player_rotation: float, player_id: int) -> void:
+	player_rotation_update.emit(player_rotation, player_id)
 
 @rpc("any_peer", "reliable")
 func report_player_died() -> void:
@@ -241,7 +270,7 @@ func report_player_died() -> void:
 		restart_room_match(room)
 
 @rpc("any_peer", "reliable")
-func player_grabbed_item(item_id: int, item_type: int, player_id: int) -> void:
+func player_grabbed_item(item_id: int, item_type: int) -> void:
 	if not multiplayer.is_server():
 		return
 
@@ -258,7 +287,7 @@ func player_grabbed_item(item_id: int, item_type: int, player_id: int) -> void:
 		return
 
 	for peer_id in room["peers"]:
-		rpc_id(peer_id, "receive_item_despawned", item_id, item_type, player_id)
+		rpc_id(peer_id, "receive_item_despawned", item_id, item_type, sender_id)
 
 @rpc("authority", "reliable")
 func receive_item_despawned(item_id: int, item_type: int, player_id: int) -> void:

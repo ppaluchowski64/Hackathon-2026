@@ -34,7 +34,7 @@ func _on_body_entered(body: Node2D) -> void:
 	if not player.is_multiplayer_authority():
 		return
 
-	NetworkHandler.rpc_id(1, "player_grabbed_item", item_id, int(type), int(player.name))
+	NetworkHandler.rpc_id(1, "player_grabbed_item", item_id, int(type))
 
 	player.collectable = type
 	queue_free()

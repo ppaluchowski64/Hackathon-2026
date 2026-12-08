@@ -26,7 +26,8 @@ func _ready() -> void:
 	NetworkHandler.collectable_despawned.connect(_on_collectable_despawned)
 	NetworkHandler.grapple_update.connect(_on_grapple_updated)
 	NetworkHandler.collectable_update.connect(_on_collectable_update)
-	NetworkHandler.player_pos_update.connect(_on_player_pos_update)
+	NetworkHandler.player_position_update.connect(_on_player_position_update)
+	NetworkHandler.player_rotation_update.connect(_on_player_rotation_update)
 
 	_on_lobby_updated(NetworkHandler.peer_ids, NetworkHandler.player_names)
 
@@ -46,8 +47,10 @@ func _exit_tree() -> void:
 		NetworkHandler.grapple_update.disconnect(_on_grapple_updated)
 	if NetworkHandler.collectable_update.is_connected(_on_collectable_update):
 		NetworkHandler.collectable_update.disconnect(_on_collectable_update)
-	if NetworkHandler.player_pos_update.is_connected(_on_player_pos_update):
-		NetworkHandler.player_pos_update.disconnect(_on_player_pos_update)
+	if NetworkHandler.player_position_update.is_connected(_on_player_position_update):
+		NetworkHandler.player_position_update.disconnect(_on_player_position_update)
+	if NetworkHandler.player_rotation_update.is_connected(_on_player_rotation_update):
+		NetworkHandler.player_rotation_update.disconnect(_on_player_rotation_update)
 
 func _physics_process(delta: float) -> void:
 	if not Global.game_started:
@@ -103,12 +106,6 @@ func _on_lobby_updated(peer_ids: Array, player_names: Dictionary) -> void:
 			
 			player_instance.player_died.connect(_on_player_died)
 
-			var sync = player_instance.get_node_or_null("MultiplayerSynchronizer") as MultiplayerSynchronizer
-			if sync:
-				sync.public_visibility = false
-				sync.set_process(false)
-				sync.set_physics_process(false)
-
 			spawn_point.add_child(player_instance)
 			spawned_players[peer_id] = player_instance
 
@@ -130,10 +127,15 @@ func _on_collectable_despawned(item_id: int, item_type: int, player_id: int) -> 
 		player.collectable_sprite.frame = item_type
 		player.collectable_sprite.visible = true
 
-func _on_player_pos_update(player_pos: Vector2, player_id: int) -> void:
+func _on_player_position_update(player_position: Vector2, player_id: int) -> void:
 	var player: Player = spawned_players.get(player_id)
 	if player:
-		player.remote_target_position = player_pos
+		player.remote_target_position = player_position
+
+func _on_player_rotation_update(player_rotation: float, player_id: int) -> void:
+	var player: Player = spawned_players.get(player_id)
+	if player:
+		player.remote_target_rotation = player_rotation
 
 func _on_grapple_updated(player_id: int, grapple_pos: Vector2, is_grappling: bool) -> void:
 	var player: Player = spawned_players.get(player_id)
