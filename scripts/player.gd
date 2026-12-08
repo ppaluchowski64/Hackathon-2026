@@ -16,6 +16,12 @@ var exhaustion: float = 0
 		if has_node("LabelRoot/PlayerName"):
 			$LabelRoot/PlayerName.text = value
 
+var last_sent_position: Vector2
+const POSITION_CHANGE_THRESHOLD_SQUARED: float = 1.0
+const POSITION_SYNC_INTERVAL: float = 0.05
+var position_sync_elapsed: float = 0.0
+var remote_target_position: Vector2
+
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var gouda_sprite: Sprite2D = $GoudaSprite
 @onready var audio_gouda: AudioStreamPlayer = $AudioStreamPlayerGouda
@@ -55,6 +61,9 @@ func _ready() -> void:
 			is_mobile = true
 			mobile_button.visible = true
 
+	last_sent_position = global_position
+	remote_target_position = global_position
+
 func gouda() -> void:
 	is_gouda = true
 	sprite.visible = false
@@ -86,12 +95,24 @@ func exhaust() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
 		reach_draw.visible = false
+		global_position = global_position.lerp(
+		remote_target_position,
+		1.0 - exp(-12.0 * delta)
+	)
 		return
 
 	if freeze or not Global.game_started:
 		if danger_timer and not danger_timer.is_stopped():
 			danger_timer.stop()
 		return
+
+	position_sync_elapsed += delta
+	if position_sync_elapsed >= POSITION_SYNC_INTERVAL:
+		position_sync_elapsed = 0.0
+		var current_position = global_position
+		if current_position.distance_squared_to(last_sent_position) >= POSITION_CHANGE_THRESHOLD_SQUARED:
+			NetworkHandler.rpc_id(1, "request_player_pos_update", current_position)
+			last_sent_position = current_position
 
 	grapple.global_rotation = 0
 

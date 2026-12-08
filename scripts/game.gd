@@ -26,6 +26,7 @@ func _ready() -> void:
 	NetworkHandler.collectable_despawned.connect(_on_collectable_despawned)
 	NetworkHandler.grapple_update.connect(_on_grapple_updated)
 	NetworkHandler.collectable_update.connect(_on_collectable_update)
+	NetworkHandler.player_pos_update.connect(_on_player_pos_update)
 
 	_on_lobby_updated(NetworkHandler.peer_ids, NetworkHandler.player_names)
 
@@ -45,6 +46,8 @@ func _exit_tree() -> void:
 		NetworkHandler.grapple_update.disconnect(_on_grapple_updated)
 	if NetworkHandler.collectable_update.is_connected(_on_collectable_update):
 		NetworkHandler.collectable_update.disconnect(_on_collectable_update)
+	if NetworkHandler.player_pos_update.is_connected(_on_player_pos_update):
+		NetworkHandler.player_pos_update.disconnect(_on_player_pos_update)
 
 func _physics_process(delta: float) -> void:
 	if not Global.game_started:
@@ -126,6 +129,11 @@ func _on_collectable_despawned(item_id: int, item_type: int, player_id: int) -> 
 		player.collectable = item_type as Collectable.Type
 		player.collectable_sprite.frame = item_type
 		player.collectable_sprite.visible = true
+
+func _on_player_pos_update(player_pos: Vector2, player_id: int) -> void:
+	var player: Player = spawned_players.get(player_id)
+	if player:
+		player.remote_target_position = player_pos
 
 func _on_grapple_updated(player_id: int, grapple_pos: Vector2, is_grappling: bool) -> void:
 	var player: Player = spawned_players.get(player_id)
@@ -216,4 +224,4 @@ func _on_game_started() -> void:
 
 	for player_instance in spawned_players.values():
 		if is_instance_valid(player_instance) and player_instance is RigidBody2D:
-			player_instance.freeze = false
+			player_instance.freeze = not player_instance.is_multiplayer_authority()
