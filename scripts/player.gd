@@ -2,6 +2,7 @@ extends RigidBody2D
 class_name Player
 
 signal player_died(peer_id: int)
+signal player_collectable_despawned
 
 @onready var grapple: Area2D = $Grapple
 var is_grappling: bool = false
@@ -54,6 +55,7 @@ var height: float = 0
 @onready var danger_timer: Timer = $DangerTimer
 @onready var exhaustion_timer: Timer = $ExhaustionTimer
 
+var next_bomb_sequence: int = 0
 var is_gouda: bool = false
 
 @onready var gouda_collisions: Array[CollisionShape2D] = [
@@ -190,11 +192,11 @@ func _physics_process(delta: float) -> void:
 			collectable = Collectable.Type.NULL
 
 		elif collectable == Collectable.Type.BOMB:
-			var bomb: RigidBody2D = preload("res://scenes/bomb.tscn").instantiate()
-			bomb.global_position = global_position
-			bomb.linear_velocity = get_local_mouse_position().normalized() * 200
-			get_tree().root.add_child(bomb)
-			
+			var bomb_id: String = "%d:%d" % [get_multiplayer_authority(), next_bomb_sequence]
+			var velocity = get_local_mouse_position().normalized() * 200
+			next_bomb_sequence += 1
+			NetworkHandler.rpc_id(1, "request_bomb_spawn", bomb_id, global_position, velocity)
+
 			collectable = Collectable.Type.NULL
 
 		elif collectable == Collectable.Type.SLAP:
@@ -206,7 +208,7 @@ func _physics_process(delta: float) -> void:
 
 		elif collectable == Collectable.Type.GOUDA:
 			gouda()
-			
+
 			collectable = Collectable.Type.NULL
 
 		if is_mobile: _on_mobile_button_toggled(false)
@@ -235,7 +237,11 @@ func reset() -> void:
 	angular_velocity = 0.0
 	position = Vector2.ZERO
 	rotation = 0.0
-	grapple_pos = Vector2.ZERO
+	remote_target_position = global_position
+	remote_target_rotation = global_rotation
+	grapple_pos = global_position
+	collectable = Collectable.Type.NULL
+	collectable_sprite.visible = false
 	collectable_sprite.position = Vector2.ZERO
 	collectable_vel = Vector2.ZERO
 	stamina = 100
@@ -247,6 +253,7 @@ func _on_danger_timer_timeout() -> void:
 
 	is_grappling = false
 	visible = false
+	collectable_sprite.visible = false
 	set_deferred("freeze", true)
 
 	player_died.emit(multiplayer.get_unique_id())

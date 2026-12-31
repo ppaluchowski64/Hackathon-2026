@@ -10,6 +10,8 @@ signal player_position_update(player_rotation: Vector2, player_id: int)
 signal player_rotation_update(player_rotation: float, player_id: int)
 signal grapple_update(player_id: int, grapple_pos: Vector2, is_grappling: bool)
 signal collectable_update(player_id: int, collectable_pos: Vector2, collectable_vel: Vector2)
+signal bomb_spawn(bomb_id: String, initial_pos: Vector2, velocity: Vector2, owner_id: int)
+signal bomb_update(bomb_id: String, bomb_pos: Vector2)
 
 var multiplayer_peer = ENetMultiplayerPeer.new()
 
@@ -361,7 +363,7 @@ func request_collectable_update(collectable_pos: Vector2, collectable_vel: Vecto
 		return
 
 	var room: Dictionary = rooms[room_id]
-	
+
 	if not room.has("peers"):
 		return 
 
@@ -371,6 +373,54 @@ func request_collectable_update(collectable_pos: Vector2, collectable_vel: Vecto
 @rpc("authority", "reliable")
 func sync_player_collectable(peer_id: int, collectable_pos: Vector2, collectable_vel: Vector2) -> void:
 	collectable_update.emit(peer_id, collectable_pos, collectable_vel)
+
+@rpc("any_peer","reliable")
+func request_bomb_spawn(bomb_id: String, initial_pos: Vector2, velocity: Vector2) -> void:
+	if not multiplayer.is_server():
+		return
+
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	
+	var room_id: String = peer_to_room[sender_id]
+	
+	if not rooms.has(room_id):
+		return
+	
+	var room: Dictionary = rooms[room_id]
+	
+	if not room.has("peers"):
+		return
+	
+	for peer_id in room["peers"]:
+		rpc_id(peer_id, "spawn_bomb", bomb_id, initial_pos, velocity, sender_id)
+
+@rpc("authority", "reliable")
+func spawn_bomb(bomb_id: String, initial_pos: Vector2, velocity: Vector2, owner_id: int) -> void:
+	bomb_spawn.emit(bomb_id, initial_pos, velocity, owner_id)
+
+@rpc("any_peer", "unreliable_ordered")
+func request_bomb_update(bomb_id: String, bomb_pos: Vector2) -> void:
+	if not multiplayer.is_server():
+		return
+	
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	
+	var room_id: String = peer_to_room[sender_id]
+	
+	if not rooms.has(room_id):
+		return
+	
+	var room: Dictionary = rooms[room_id]
+	
+	if not room.has("peers"):
+		return
+	
+	for peer_id in room["peers"]:
+		rpc_id(peer_id, "update_bomb", bomb_id, bomb_pos)
+
+@rpc("authority", "unreliable_ordered")
+func update_bomb(bomb_id: String, bomb_pos: Vector2) -> void:
+	bomb_update.emit(bomb_id, bomb_pos)
 
 @rpc("any_peer", "reliable")
 func request_start_game() -> void:
